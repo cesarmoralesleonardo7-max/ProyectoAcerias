@@ -30,7 +30,7 @@ function validarAsociado($datos)
         "email"
     ];
 
-    foreach ($campos as $campo) {
+    foreach ($campos as $campo) {   //as = como
 
         if (!isset($datos[$campo]) || $datos[$campo] === "") {
             http_response_code(400);
@@ -77,21 +77,17 @@ try {
             $valor = $_GET["valor"] ?? "";
 
             if ($filtro === "todos") {
-
                 $asociados = $asociado->obtenerAsociados();
-
             } else if ($filtro === "genero" && $valor !== "") {
-
                 $asociados = $asociado->filtrarGenero($valor);
 
             } else if ($filtro === "ciudad" && $valor !== "") {
-
                 $asociados = $asociado->filtrarCiudad($valor);
-
             } else {
 
                 http_response_code(400);
                 throw new Exception("Filtro inválido");
+
             }
 
             $resultado = [
@@ -169,6 +165,7 @@ try {
             "success" => false,
             "mensaje" => "Error en la base de datos"
         ]);
+
     }
 
 } catch (Exception $e) {

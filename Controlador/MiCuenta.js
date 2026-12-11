@@ -10,31 +10,46 @@ async function cargarMiCuenta() {
         const resultado = await respuesta.json();
 
         if (!respuesta.ok || !resultado.success) {
-            throw new Error(resultado.mensaje || "Error al cargar la información");
+
+            throw new Error(
+                resultado.mensaje || "Error al cargar la información"
+            );
         }
 
-        // Mostrar información de Mi Perfil
+        // Mostrar informacion de Mi Perfil
 
         if (document.getElementById("perfilNombre")) {
+
             mostrarPerfil(resultado.asociado);
         }
 
-        // Mostrar información de Mis Préstamos
+        // Mostrar informacion de Mis Prestamos
 
         if (document.getElementById("tablaPrestamos")) {
+
             mostrarPrestamos(resultado.prestamos);
         }
 
-        // Mostrar información de Mis Pagos
+        // Mostrar informacion de Mis Pagos
 
         if (document.getElementById("tablaPagos")) {
+
             mostrarPagos(resultado.pagos);
         }
 
-        // Mostrar información de Mis Actividades
+        // Mostrar informacion de Mis Actividades
 
         if (document.getElementById("tablaActividades")) {
+
             mostrarActividades(resultado.actividades);
+        }
+
+        // Mostrar el dinero recibido
+
+        if (document.getElementById("totalRecibido")) {
+
+            document.getElementById("totalRecibido").textContent =
+                formatoDinero(resultado.totalRecibido);
         }
 
     } catch (error) {
@@ -82,6 +97,7 @@ function mostrarPerfil(asociado) {
 function formatoDinero(valor) {
 
     if (valor === null || valor === undefined) {
+
         return "-";
     }
 
@@ -92,7 +108,7 @@ function formatoDinero(valor) {
 }
 
 
-// Mostrar los préstamos del asociado
+// Mostrar los prestamos del asociado
 
 function mostrarPrestamos(prestamos) {
 
@@ -129,8 +145,7 @@ function mostrarPagos(pagos) {
 }
 
 
-
-// Mostrar todas las actividades e inscribir al asociado
+// Mostrar todas las actividades
 
 function mostrarActividades(actividades) {
 
@@ -150,7 +165,7 @@ function mostrarActividades(actividades) {
         const fila = document.createElement("tr");
         const celda = document.createElement("td");
 
-        celda.colSpan = 5;
+        celda.colSpan = 6;
         celda.className = "text-center text-muted py-4";
         celda.textContent = "No hay actividades disponibles.";
 
@@ -165,13 +180,26 @@ function mostrarActividades(actividades) {
         const fila = document.createElement("tr");
 
         const inscrito = Number(actividad.participa) === 1;
-        const finalizada = actividad.fechaEvento <= hoy;
+
+        const finalizada =
+            actividad.fechaEvento <= hoy ||
+            actividad.aporteFondo !== null;
+
+        let valorRecibido = "No participa";
+
+        if (inscrito) {
+
+            valorRecibido = actividad.valorRecibido === null
+                ? "Pendiente"
+                : formatoDinero(actividad.valorRecibido);
+        }
 
         const valores = [
             actividad.nombreActividad,
             actividad.fechaEvento,
             actividad.municipio,
-            inscrito ? "Inscrito" : "Sin inscripción"
+            inscrito ? "Inscrito" : "Sin inscripción",
+            valorRecibido
         ];
 
         valores.forEach((valor) => {
@@ -206,8 +234,10 @@ function mostrarActividades(actividades) {
 
             boton.addEventListener("click", () => {
 
-                inscribirmeEnActividad(actividad.idActividad, boton);
-
+                inscribirmeEnActividad(
+                    actividad.idActividad,
+                    boton
+                );
             });
         }
 
@@ -218,13 +248,14 @@ function mostrarActividades(actividades) {
 }
 
 
-// Registrar la inscripción mediante fetch
+// Registrar la inscripcion mediante fetch
 
 async function inscribirmeEnActividad(idActividad, boton) {
 
     const mensaje = document.getElementById("mensaje");
 
     if (!window.confirm("¿Deseas inscribirte en esta actividad?")) {
+
         return;
     }
 
@@ -232,10 +263,10 @@ async function inscribirmeEnActividad(idActividad, boton) {
 
     try {
 
-        // Obtener el token de seguridad de la sesión
+        // Obtener el token de seguridad
 
         const respuestaToken = await fetch(
-            "../Modelo/GestionarParticipaciones.php?filtro=token",
+            "../Modelo/gestionarParticipaciones.php?filtro=token",
             { cache: "no-store" }
         );
 
@@ -251,7 +282,7 @@ async function inscribirmeEnActividad(idActividad, boton) {
         // Enviar la actividad a PHP
 
         const respuesta = await fetch(
-            "../Modelo/GestionarParticipaciones.php",
+            "../Modelo/gestionarParticipaciones.php",
             {
                 method: "POST",
 
@@ -278,8 +309,6 @@ async function inscribirmeEnActividad(idActividad, boton) {
         mensaje.textContent = resultado.mensaje;
         mensaje.className = "alert alert-success mb-3";
 
-        // Volver a consultar para mostrar el estado Inscrito
-
         await cargarMiCuenta();
 
     } catch (error) {
@@ -290,8 +319,6 @@ async function inscribirmeEnActividad(idActividad, boton) {
         boton.disabled = false;
     }
 }
-
-
 
 
 // Crear las filas de las tablas
@@ -337,6 +364,6 @@ function mostrarTabla(idTabla, registros, cantidadColumnas, obtenerDatos) {
 }
 
 
-// Cargar los datos al abrir la página
+// Cargar los datos al abrir la pagina
 
 cargarMiCuenta();

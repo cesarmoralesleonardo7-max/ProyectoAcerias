@@ -71,6 +71,15 @@ async function cargarActividades() {
 
         configurarAcciones();
 
+        if (esAdministrador) {
+
+            document.getElementById("contenedorFondo")
+                .classList.remove("d-none");
+
+            document.getElementById("fondoTotal").textContent =
+                formatoDinero(resultado.fondoTotal);
+        }
+
         if (tipoFiltro === "cantidad") {
 
             contenedorTabla.classList.add("d-none");
@@ -96,6 +105,19 @@ async function cargarActividades() {
 }
 
 
+function formatoDinero(valor) {
+
+    if (valor === null || valor === undefined) {
+        return "Pendiente";
+    }
+
+    return Number(valor).toLocaleString("es-CO", {
+        style: "currency",
+        currency: "COP"
+    });
+}
+
+
 function mostrarActividades() {
 
     listaActividades.replaceChildren();
@@ -105,7 +127,7 @@ function mostrarActividades() {
         const fila = document.createElement("tr");
         const celda = document.createElement("td");
 
-        celda.colSpan = esAdministrador ? 5 : 4;
+        celda.colSpan = esAdministrador ? 7 : 6;
         celda.className = "text-center py-4 text-muted";
         celda.textContent = "No hay actividades disponibles.";
 
@@ -119,17 +141,18 @@ function mostrarActividades() {
 
         const fila = document.createElement("tr");
 
+        const totalAsociados = actividad.aporteFondo === null
+            ? null
+            : Number(actividad.totalRecaudado) -
+              Number(actividad.aporteFondo);
+
         fila.append(
             crearCelda(actividad.nombreActividad),
             crearCelda(actividad.fechaEvento),
             crearCelda(actividad.municipio),
-            crearCelda(
-                actividad.totalRecaudado === null ? "Pendiente"
-                    : Number(actividad.totalRecaudado).toLocaleString("es-CO", {
-                        style: "currency",
-                        currency: "COP",
-                    })
-            )
+            crearCelda(formatoDinero(actividad.totalRecaudado)),
+            crearCelda(formatoDinero(actividad.aporteFondo)),
+            crearCelda(formatoDinero(totalAsociados))
         );
 
         if (esAdministrador) {
@@ -157,6 +180,12 @@ function mostrarActividades() {
             botonEliminar.addEventListener("click", () =>
                 eliminarActividad(actividad)
             );
+
+            if (actividad.aporteFondo !== null) {
+
+                botonEditar.disabled = true;
+                botonEliminar.disabled = true;
+            }
 
             acciones.append(botonEditar, botonEliminar);
             fila.append(acciones);
@@ -261,15 +290,32 @@ if (formularioActividad) {
 
     sessionStorage.removeItem("actividadEditar");
 
+    const hoy = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "America/Bogota",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).format(new Date());
+
     if (actividad) {
 
         document.getElementById("idActividad").value = actividad.idActividad;
         document.getElementById("nombreActividad").value = actividad.nombreActividad;
         document.getElementById("fechaEvento").value = actividad.fechaEvento;
         document.getElementById("municipio").value = actividad.municipio;
-        document.getElementById("totalRecaudado").value = actividad.totalRecaudado ?? "";
+        document.getElementById("totalRecaudado").value =
+            actividad.totalRecaudado ?? "";
 
-        document.getElementById("grupoRecaudo").classList.remove("d-none");
+        if (actividad.fechaEvento < hoy &&
+            actividad.aporteFondo === null) {
+
+            document.getElementById("grupoRecaudo")
+                .classList.remove("d-none");
+
+        } else {
+
+            document.getElementById("totalRecaudado").disabled = true;
+        }
     }
 
     formularioActividad.addEventListener("submit", async (evento) => {
@@ -293,9 +339,23 @@ if (formularioActividad) {
 
             datos.idActividad = Number(idActividad);
 
-            const total = document.getElementById("totalRecaudado").value;
+            const campoTotal = document.getElementById("totalRecaudado");
 
-            datos.totalRecaudado = total === "" ? null : Number(total);
+            const total = campoTotal.value;
+
+            datos.totalRecaudado =
+                campoTotal.disabled || total === "" ? null : total;
+
+            if (datos.totalRecaudado !== null) {
+
+                const confirmar = window.confirm(
+                    "¿Desea distribuir el 50% al fondo y el otro 50% entre los asociados? Esta operacion no se podra modificar."
+                );
+
+                if (!confirmar) {
+                    return;
+                }
+            }
         }
 
         try {

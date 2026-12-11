@@ -153,8 +153,53 @@ class Asociado
         return false;
     }
 
-    public function eliminar($documento)
-    {
+   public function eliminar($documento)
+{
+    $this->conexion->beginTransaction();
+
+    try {
+
+        $sql = "SELECT idAsociado
+                FROM asociados
+                WHERE documento = :documento
+                FOR UPDATE";
+
+        $consulta = $this->conexion->prepare($sql);
+
+        $consulta->execute([
+            ':documento' => $documento
+        ]);
+
+        $asociado = $consulta->fetch();
+
+        if (!$asociado) {
+
+            $this->conexion->rollBack();
+
+            return false;
+        }
+
+        $sql = "SELECT idParticipacion
+                FROM actividades_asociado
+                WHERE idAsociado = :idAsociado
+                AND valorRecibido IS NOT NULL
+                FOR UPDATE";
+
+        $consulta = $this->conexion->prepare($sql);
+
+        $consulta->execute([
+            ':idAsociado' => $asociado["idAsociado"]
+        ]);
+
+        if ($consulta->fetch()) {
+
+            http_response_code(409);
+
+            throw new Exception(
+                "No se puede eliminar un asociado con recaudos distribuidos"
+            );
+        }
+
         $sql = "DELETE FROM asociados
                 WHERE documento = :documento";
 
@@ -164,6 +209,20 @@ class Asociado
             ':documento' => $documento
         ]);
 
-        return $consulta->rowCount() > 0;
+        $eliminado = $consulta->rowCount() > 0;
+
+        $this->conexion->commit();
+
+        return $eliminado;
+
+    } catch (Throwable $error) {
+
+        if ($this->conexion->inTransaction()) {
+
+            $this->conexion->rollBack();
+        }
+
+        throw $error;
     }
+}
 }

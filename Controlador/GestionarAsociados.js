@@ -63,7 +63,7 @@ async function cargarAsociados() {
 
         asociados = resultado.asociados;
 
-        mostrarAsociados();
+        mostrarAsociados(); 
 
     } catch (error) {
         alert("Error al cargar los asociados: " + error.message);

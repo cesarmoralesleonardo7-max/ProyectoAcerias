@@ -20,6 +20,7 @@ class Participacion
                 ORDER BY fechaEvento DESC";
 
         $consulta = $this->conexion->prepare($sql);
+
         $consulta->execute();
 
         return $consulta->fetchAll();
@@ -27,93 +28,131 @@ class Participacion
 
     public function registrar($documento, $idActividad)
     {
-        // Buscar al asociado
+        $this->conexion->beginTransaction();
 
-        $sql = "SELECT idAsociado
-                FROM asociados
-                WHERE documento = :documento";
+        try {
 
-        $consulta = $this->conexion->prepare($sql);
+            // Buscar al asociado
 
-        $consulta->execute([
-            ':documento' => $documento
-        ]);
+            $sql = "SELECT idAsociado
+                    FROM asociados
+                    WHERE documento = :documento";
 
-        $asociado = $consulta->fetch();
+            $consulta = $this->conexion->prepare($sql);
 
-        if (!$asociado) {
-            http_response_code(404);
-            throw new Exception("Asociado no encontrado");
+            $consulta->execute([
+                ':documento' => $documento
+            ]);
+
+            $asociado = $consulta->fetch();
+
+            if (!$asociado) {
+
+                http_response_code(404);
+
+                throw new Exception("Asociado no encontrado");
+            }
+
+            $idAsociado = $asociado["idAsociado"];
+
+            // Verificar que exista la actividad
+
+            $sql = "SELECT fechaEvento, aporteFondo
+                    FROM actividades
+                    WHERE idActividad = :idActividad
+                    FOR UPDATE";
+
+            $consulta = $this->conexion->prepare($sql);
+
+            $consulta->execute([
+                ':idActividad' => $idActividad
+            ]);
+
+            $actividad = $consulta->fetch();
+
+            if (!$actividad) {
+
+                http_response_code(404);
+
+                throw new Exception("Actividad no encontrada");
+            }
+
+            // Verificar si el recaudo fue distribuido
+
+            if ($actividad["aporteFondo"] !== null) {
+
+                http_response_code(409);
+
+                throw new Exception(
+                    "El recaudo de esta actividad ya fue distribuido"
+                );
+            }
+
+            // Validar la fecha de la actividad
+
+            $hoy = (new DateTimeImmutable(
+                "now",
+                new DateTimeZone("America/Bogota")
+            ))->format("Y-m-d");
+
+            if ($actividad["fechaEvento"] <= $hoy) {
+
+                http_response_code(400);
+
+                throw new Exception(
+                    "Las inscripciones se cierran un dia antes de la actividad"
+                );
+            }
+
+            // Evitar participaciones repetidas
+
+            $sql = "SELECT idParticipacion
+                    FROM actividades_asociado
+                    WHERE idAsociado = :idAsociado
+                    AND idActividad = :idActividad";
+
+            $consulta = $this->conexion->prepare($sql);
+
+            $consulta->execute([
+                ':idAsociado' => $idAsociado,
+                ':idActividad' => $idActividad
+            ]);
+
+            if ($consulta->fetch()) {
+
+                http_response_code(409);
+
+                throw new Exception(
+                    "El asociado ya participa en esta actividad"
+                );
+            }
+
+            // Guardar la participacion
+
+            $sql = "INSERT INTO actividades_asociado
+                    (idAsociado, idActividad)
+                    VALUES (:idAsociado, :idActividad)";
+
+            $consulta = $this->conexion->prepare($sql);
+
+            $consulta->execute([
+                ':idAsociado' => $idAsociado,
+                ':idActividad' => $idActividad
+            ]);
+
+            $this->conexion->commit();
+
+            return true;
+
+        } catch (Throwable $error) {
+
+            if ($this->conexion->inTransaction()) {
+
+                $this->conexion->rollBack();
+            }
+
+            throw $error;
         }
-
-        $idAsociado = $asociado["idAsociado"];
-
-        // Verificar que exista la actividad
-
-        $sql = "SELECT fechaEvento
-                FROM actividades
-                WHERE idActividad = :idActividad";
-
-        $consulta = $this->conexion->prepare($sql);
-
-        $consulta->execute([
-            ':idActividad' => $idActividad
-        ]);
-
-        $actividad = $consulta->fetch();
-
-        if (!$actividad) {
-            http_response_code(404);
-            throw new Exception("Actividad no encontrada");
-        }
-
-        // Validar que la actividad no haya finalizado
-
-        $hoy = (new DateTimeImmutable(
-            "now",
-            new DateTimeZone("America/Bogota")
-        ))->format("Y-m-d");
-
-        if ($actividad["fechaEvento"] <=$hoy) {
-            http_response_code(400);
-            throw new Exception(
-                "Las inscripciones se cierran un dia antes de la actividad "
-            );
-        }
-
-        // Evitar participaciones repetidas
-
-        $sql = "SELECT idParticipacion
-                FROM actividades_asociado
-                WHERE idAsociado = :idAsociado
-                AND idActividad = :idActividad";
-
-        $consulta = $this->conexion->prepare($sql);
-
-        $consulta->execute([
-            ':idAsociado' => $idAsociado,
-            ':idActividad' => $idActividad
-        ]);
-
-        if ($consulta->fetch()) {
-            http_response_code(409);
-            throw new Exception(
-                "El asociado ya participa en esta actividad"
-            );
-        }
-
-        // Guardar la participación
-
-        $sql = "INSERT INTO actividades_asociado
-                (idAsociado, idActividad)
-                VALUES (:idAsociado, :idActividad)";
-
-        $consulta = $this->conexion->prepare($sql);
-
-        return $consulta->execute([
-            ':idAsociado' => $idAsociado,
-            ':idActividad' => $idActividad
-        ]);
     }
 
     // Consulta 11
